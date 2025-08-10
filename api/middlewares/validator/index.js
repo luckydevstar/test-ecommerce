@@ -6,6 +6,7 @@ const _ = require('lodash')
 const path = require("path");
 const fs = require("fs");
 const { districts } = require("../common");
+const { body, validationResult } = require('express-validator');
 
 exports.validateLead = (req, res, next) => {
     // email is not null, valid and normalized
@@ -69,10 +70,10 @@ exports.validateSocialLogin = (req, res, next) => {
             min: 4,
             max: 2000
         });
-    req.check("userID","userID is required.").notEmpty()
+    req.check("userID", "userID is required.").notEmpty()
     req.check("socialPhoto", "Invalid photo url.")
-    .notEmpty()
-    .matches(/[(http(s)?):\/\/(www\.)?a-zA-Z0-9@:%._\+~#=]{2,256}\.[a-z]{2,6}\b([-a-zA-Z0-9@:%_\+.~#?&//=]*)/)
+        .notEmpty()
+        .matches(/[(http(s)?):\/\/(www\.)?a-zA-Z0-9@:%._\+~#=]{2,256}\.[a-z]{2,6}\b([-a-zA-Z0-9@:%_\+.~#?&//=]*)/)
     req.check("loginDomain", "Invalid login domian")
         .notEmpty()
         .isIn(['google', 'facebook'])
@@ -88,7 +89,7 @@ exports.validateSocialLogin = (req, res, next) => {
     next();
 };
 
-const validatedispatcher  = req => {
+const validatedispatcher = req => {
     // name is not null and between 4-10 characters
     req.check("name", "Name is required").notEmpty();
     // email is not null, valid and normalized
@@ -104,7 +105,7 @@ const validatedispatcher  = req => {
 }
 errorTimeHandler();
 
-exports.validateDispatcher = (req,res, next) => {
+exports.validateDispatcher = (req, res, next) => {
     validatedispatcher(req)
     // check for password
     req.check("password", "Password is required").notEmpty();
@@ -285,10 +286,10 @@ exports.validateProduct = async (req, res, next) => {
     let categories = await Category.find({ slug: req.body.category })
     if (!categories.length) {
         errors.push({ msg: "Invalid product category" })
-    } else if (categories.some(cat=>cat.isDisabled)) {
+    } else if (categories.some(cat => cat.isDisabled)) {
         errors.push({ msg: "Categories have been disabled" })
     } else {
-        req.body.category = categories.map(cat=>cat._id)//as we need id for reference
+        req.body.category = categories.map(cat => cat._id)//as we need id for reference
     }
     // if error show the first one as they happen
     if (errors.length) {
@@ -299,3 +300,22 @@ exports.validateProduct = async (req, res, next) => {
     }
     next()
 }
+
+const validateProductRules = [
+    body('name').isString().trim().notEmpty(),
+    body('description').isString().trim().notEmpty(),
+    body('category').isString().trim().notEmpty(),
+    body('price').isNumeric().custom(v => v >= 0),
+    body('imageUrl').optional().isURL().withMessage('imageUrl must be a valid URL'),
+    body('brand').optional().isString()
+];
+
+exports.validateProduct = [
+    ...validateProductRules,
+    (req, res, next) => {
+        const errors = validationResult(req);
+        if (!errors.isEmpty())
+            return res.status(400).json({ success: false, errors: errors.array() });
+        next();
+    }
+];
